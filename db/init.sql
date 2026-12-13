@@ -8,3 +8,11 @@ CREATE TABLE IF NOT EXISTS todos(
     title VARCHAR(255) NOT NULL,
     discription VARCHAR(255) NOT NULL
     );
+CREATE TABLE IF NOT EXISTS requests(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    theme VARCHAR(255) NOT NULL,
+    discription VARCHAR(255) NOT NULL,
+    priority VARCHAR(255) NOT NULL,
+    status VARCHAR(255) NOT NULL
+    );

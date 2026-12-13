@@ -18,14 +18,20 @@ type Product struct {
 	Name  string  `json:"name"`
 	Price float64 `json:"price"`
 }
-type UpdateProduct struct {
-	Name  *string  `json:"name"`
-	Price *float64 `json:"price"`
+type UpdateRequest struct {
+	Name        string `json:"name" validate:"required,min=2,max=255"`
+	Theme       string `json:"theme" validate:"required,min=3,max=255"`
+	Description string `json:"description" validate:"required,min=10,max=255"`
+	Priority    string `json:"priority" validate:"required"`
+	Status      string `json:"status" validate:"required,min=1,max=2"`
 }
-type Todo struct {
+type Request struct {
 	ID          int    `json:"id"`
-	Title       string `json:"title" validate:"required,min=3,max=255"`
-	Discription string `json:"discription" validate:"required,min=10,max=255"`
+	Name        string `json:"name" validate:"required,min=2,max=255"`
+	Theme       string `json:"theme" validate:"required,min=3,max=255"`
+	Description string `json:"description" validate:"required,min=10,max=255"`
+	Priority    string `json:"priority" validate:"required"`
+	Status      string `json:"status" validate:"required,min=1,max=2"`
 }
 type StructurValidator struct {
 	validate *validator.Validate
@@ -94,32 +100,32 @@ func main() {
 	app.Get("/", func(c fiber.Ctx) error {
 		return c.SendString("Backend work")
 	})
-	app.Get("/todos", func(c fiber.Ctx) error {
+	app.Get("/requests", func(c fiber.Ctx) error {
 		rows, err := db.Query(context.Background(),
-			"SELECT id,title, discription FROM todos ORDER BY id")
+			"SELECT id,name,theme,description,priority,status FROM requests ORDER BY id")
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"error": "Unable to fetch products",
+				"error": "Unable to fetch requests",
 			})
 		}
 		defer rows.Close()
-		todos := make([]Todo, 0)
+		requests := make([]Request, 0)
 		for rows.Next() {
-			var todo Todo
-			err = rows.Scan(&todo.ID, &todo.Title, &todo.Discription)
+			var request Request
+			err = rows.Scan(&request.ID, &request.Name, &request.Theme, &request.Description, &request.Priority, &request.Status)
 			if err != nil {
 				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-					"error": "Unable to fetch products",
+					"error": "Unable to fetch requests",
 				})
 			}
-			todos = append(todos, todo)
+			requests = append(requests, request)
 		}
 		if err = rows.Err(); err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"error": "Unable to fetch products",
+				"error": "Unable to fetch requests",
 			})
 		}
-		return c.JSON(todos)
+		return c.JSON(requests)
 	})
 	//app.Get("/products", func(c fiber.Ctx) error {
 	//	rows, err := db.Query(context.Background(),
@@ -148,10 +154,10 @@ func main() {
 	//	}
 	//	return c.JSON(products)
 	//})
-	app.Post("/todos", func(c fiber.Ctx) error {
-		var todo Todo
+	app.Post("/requests", func(c fiber.Ctx) error {
+		var request Request
 
-		if err := c.Bind().Body(&todo); err != nil {
+		if err := c.Bind().Body(&request); err != nil {
 			var validationErrors validator.ValidationErrors
 			if errors.As(err, &validationErrors) {
 				return c.Status(400).JSON(fiber.Map{
@@ -163,13 +169,16 @@ func main() {
 			})
 		}
 		err := db.QueryRow(context.Background(), `
-	INSERT INTO todos (title, discription) VALUES ($1, $2)RETURNING id`,
-			todo.Title,
-			todo.Discription).Scan(&todo.ID)
+	INSERT INTO reqeusts (name, theme, description, priority, status) VALUES ($1, $2, $3, $4, $5)RETURNING id`,
+			request.Name,
+			request.Theme,
+			request.Description,
+			request.Priority,
+			request.Status).Scan(&request.ID)
 		if err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Not found"})
 		}
-		return c.Status(fiber.StatusCreated).JSON(todo)
+		return c.Status(fiber.StatusCreated).JSON(request)
 	})
 	//app.Post("/products", func(c fiber.Ctx) error {
 	//	var product Product
@@ -188,83 +197,83 @@ func main() {
 	//	}
 	//	return c.Status(fiber.StatusCreated).JSON(product)
 	//})
-	app.Get("/products/:id", func(c fiber.Ctx) error {
+	app.Get("/requests/:id", func(c fiber.Ctx) error {
 		id := fiber.Params[int](c, "id")
-		var product Product
+		var request Request
 		err := db.QueryRow(context.Background(), `
-	SELECT id,name, price FROM products WHERE id = $1`, id).Scan(&product.ID, &product.Name, &product.Price)
+	SELECT id,name, theme,description,priority,status FROM products WHERE id = $1`, id).Scan(&request.ID, &request.Name, &request.Theme, &request.Description, &request.Priority, &request.Status)
 		if err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-				"error": "Unable to fetch product",
+				"error": "Unable to fetch request",
 			})
 		}
-		return c.JSON(product)
+		return c.JSON(request)
 	})
-	app.Put("/products/:id", func(c fiber.Ctx) error {
+	app.Put("/requests/:id", func(c fiber.Ctx) error {
 		id := fiber.Params[int](c, "id")
-		var product Product
-		if err := c.Bind().Body(&product); err != nil {
+		var request Request
+		if err := c.Bind().Body(&request); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error": "Некорректные данные",
 			})
 		}
 		err := db.QueryRow(context.Background(), `
-			UPDATE products SET name = $1, price = $2 WHERE id = $3 RETURNING id, name, price`,
-			product.Name, product.Price, id).Scan(&product.ID, &product.Name, &product.Price)
+			UPDATE requests SET name = $1, theme = $2, description = $3, priority = $4, status = $5 WHERE id = $6 RETURNING id, name, theme, description, priority, status`,
+			request.Name, request.Theme, request.Description, request.Priority, request.Status, id).Scan(&request.ID, &request.Name, &request.Theme, &request.Description, &request.Priority, &request.Status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c.Status(404).JSON(fiber.Map{
-				"error": "Product not found",
+				"error": "Request not found",
 			})
 		}
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{
-				"error": "Unable to fetch product",
+				"error": "Unable to fetch request",
 			})
 		}
-		return c.JSON(product)
+		return c.JSON(request)
 	})
-	app.Patch("/products/:id", func(c fiber.Ctx) error {
+	app.Patch("/requests/:id", func(c fiber.Ctx) error {
 		id := fiber.Params[int](c, "id")
-		var data UpdateProduct
+		var data UpdateRequest
 		if err := c.Bind().Body(&data); err != nil {
 			return c.Status(400).JSON(fiber.Map{
 				"error": "Некорректные данные",
 			})
 		}
-		var product Product
+		var request Request
 		err := db.QueryRow(context.Background(), `
-			UPDATE products SET name = COALESCE($1,name), price = COALESCE($2,price) WHERE id = $3 RETURNING id, name, price`,
-			data.Name, data.Price, id).Scan(&product.ID, &product.Name, &product.Price)
+			UPDATE request SET name = COALESCE($1,name), theme = COALESCE($2,theme), description = COALESCE($3,description), priority = COALESCE($4,priority), status = COALESCE($5,status) WHERE id = $6 RETURNING id, name, theme,description, priority, status`,
+			data.Name, data.Theme, data.Description, data.Priority, data.Status, id).Scan(&request.ID, &request.Name, &request.Theme, request.Description, &request.Priority, &request.Status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c.Status(404).JSON(fiber.Map{
-				"error": "Product not found",
+				"error": "Request not found",
 			})
 		}
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{
-				"error": "Unable to fetch product",
+				"error": "Unable to fetch request",
 			})
 		}
-		return c.JSON(product)
+		return c.JSON(request)
 	})
-	app.Delete("/products/:id", func(c fiber.Ctx) error {
+	app.Delete("/requests/:id", func(c fiber.Ctx) error {
 		id := fiber.Params[int](c, "id")
 		var deleteID int
 
 		err := db.QueryRow(context.Background(), `
-			DELETE FROM products WHERE id = $1 RETURNING id`, id).Scan(&deleteID)
+			DELETE FROM requests WHERE id = $1 RETURNING id`, id).Scan(&deleteID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c.Status(404).JSON(fiber.Map{
-				"error": "Product not found",
+				"error": "Request not found",
 			})
 		}
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{
-				"error": "Unable to fetch product",
+				"error": "Unable to fetch request",
 			})
 		}
 		return c.JSON(fiber.Map{
-			"message": "Product deleted",
+			"message": "Request deleted",
 		})
 	})
 	//app.Delete("/products/:id", func(c fiber.Ctx) error {
